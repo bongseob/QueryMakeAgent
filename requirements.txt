@@ -1,0 +1,3 @@
+google-adk>=2.0
+litellm>=1.84
+sqlalchemy>=2.0

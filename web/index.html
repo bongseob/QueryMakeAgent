@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Query Agent — 자연어 → SQL</title>
+<style>
+  :root {
+    --bg: #12141a; --panel: #1a1d26; --ink: #e9e6df; --muted: #8f8a80;
+    --accent: #4f9d8d; --accent-ink: #0f1512; --code-bg: #0d0f14; --border: #2a2e3a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--ink); font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; display: flex; flex-direction: column; }
+
+  header {
+    padding: 14px 20px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: baseline; gap: 10px; background: var(--panel);
+  }
+  header h1 { font-size: 16px; font-weight: 700; letter-spacing: .02em; }
+  header span { font-size: 12px; color: var(--muted); }
+  header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); align-self: center; }
+
+  main { flex: 1; overflow-y: auto; padding: 20px; scroll-behavior: smooth; }
+  .msg { max-width: 760px; margin: 0 auto 14px; display: flex; gap: 10px; }
+  .msg .who {
+    flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center; font-size: 15px;
+    background: var(--panel); border: 1px solid var(--border);
+  }
+  .msg .bubble {
+    min-width: 0; padding: 12px 14px; border-radius: 12px; font-size: 14px;
+    line-height: 1.65; white-space: pre-wrap; word-break: break-word;
+    background: var(--panel); border: 1px solid var(--border);
+  }
+  .msg.user { flex-direction: row-reverse; }
+  .msg.user .bubble { background: #23312e; border-color: #2f4a44; }
+  .bubble pre {
+    margin: 10px 0; padding: 12px 14px; border-radius: 8px; overflow-x: auto;
+    background: var(--code-bg); border: 1px solid var(--border);
+    font-size: 12.5px; line-height: 1.55; white-space: pre;
+  }
+  .bubble .thinking { color: var(--muted); font-size: 12px; font-style: italic; }
+  .bubble table { border-collapse: collapse; margin: 10px 0; font-size: 12.5px; }
+  .bubble td, .bubble th { border: 1px solid var(--border); padding: 5px 10px; }
+
+  .chips { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; flex-wrap: wrap; padding: 0 20px 12px; }
+  .chip {
+    font-size: 12px; color: var(--ink); background: var(--panel);
+    border: 1px solid var(--border); border-radius: 999px; padding: 7px 13px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); }
+
+  footer { padding: 14px 20px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--panel); }
+  form { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  input {
+    height: 46px; padding: 0 14px; border-radius: 11px; min-width: 0;
+    border: 1px solid var(--border); background: var(--bg); color: var(--ink); font-size: 14.5px; outline: none;
+  }
+  input:focus { border-color: var(--accent); }
+  button {
+    height: 46px; padding: 0 20px; border: none; border-radius: 11px;
+    background: var(--accent); color: var(--accent-ink); font-size: 14.5px; font-weight: 700; cursor: pointer;
+  }
+  button:disabled { opacity: .45; cursor: wait; }
+  .status { max-width: 760px; margin: 8px auto 0; font-size: 11.5px; color: var(--muted); text-align: center; min-height: 15px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="dot" aria-hidden="true"></div>
+  <h1>Query Agent</h1>
+  <span>자연어 → SQL · 읽기 전용 · 멀티 DB</span>
+</header>
+
+<main id="log" aria-live="polite"></main>
+
+<div class="chips" id="chips">
+  <button class="chip" type="button">노래방에서 가장 많이 예약된 노래 top 3?</button>
+  <button class="chip" type="button">shop에서 월별 매출 추이 보여줘</button>
+  <button class="chip" type="button">카테고리별 판매 수량과 매출?</button>
+  <button class="chip" type="button">영상이 연결되지 않은 TJ 곡은 몇 곡이야?</button>
+</div>
+
+<footer>
+  <form id="form">
+    <input id="q" placeholder="데이터에 대해 자연어로 물어보세요" autocomplete="off" disabled>
+    <button id="send" type="submit" disabled>전송</button>
+  </form>
+  <div class="status" id="status"></div>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+  /* 설정 — adk api_server 주소. 같은 서버에서 서빙 시 상대 경로. */
+  const API = localStorage.getItem('qa_api') || (location.protocol.startsWith('http') ? '' : 'http://localhost:8000');
+  const APP = 'query_agent';
+  const USER = 'web-' + Math.random().toString(36).slice(2, 8);
+  let SESSION = null;
+
+  const log = document.getElementById('log');
+  const form = document.getElementById('form');
+  const input = document.getElementById('q');
+  const send = document.getElementById('send');
+  const status = document.getElementById('status');
+
+  const escapeHtml = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function renderMarkdown(text) {
+    /* 최소 마크다운: ``` 코드블록 + | 표 | — 입력은 모두 이스케이프 후 처리 */
+    const blocks = [];
+    let t = escapeHtml(text).replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+      blocks.push(`<pre><code>${code.replace(/\n$/, '')}</code></pre>`);
+      return `\u0000${blocks.length - 1}\u0000`;
+    });
+    t = t.replace(/\|(.+)\|/g, row => row);  /* 표는 그대로 — pre-wrap 유지 */
+    t = t.replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[+i]);
+    return t;
+  }
+
+  function addMsg(role, text) {
+    const el = document.createElement('div');
+    el.className = 'msg' + (role === 'user' ? ' user' : '');
+    const who = document.createElement('div');
+    who.className = 'who';
+    who.textContent = role === 'user' ? '🙂' : '🤖';
+    who.setAttribute('aria-hidden', 'true');
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.innerHTML = renderMarkdown(text || '…');
+    el.append(who, bubble);
+    log.append(el);
+    log.scrollTop = log.scrollHeight;
+    return bubble;
+  }
+
+  function setStatus(s) { status.textContent = s; }
+
+  /* 서버 가용 확인 + 세션 생성 후 입력 활성화 */
+  (async () => {
+    try {
+      const r = await fetch(`${API}/list-apps`, { signal: AbortSignal.timeout(5000) });
+      const apps = await r.json();
+      if (!apps.includes(APP)) throw new Error(`앱 없음: ${apps.join(', ')}`);
+      const s = await fetch(`${API}/apps/${APP}/users/${USER}/sessions`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!s.ok) throw new Error(`세션 생성 실패 HTTP ${s.status}`);
+      SESSION = (await s.json()).id;
+      input.disabled = false; send.disabled = false;
+      setStatus(`${APP} 연결됨 · 세션 ${SESSION.slice(0, 8)}…`);
+    } catch (e) {
+      setStatus(`서버에 연결할 수 없습니다 — 'adk api_server --allow_origins=\"*\"' 를 실행하세요 (${e.message})`);
+      addMsg('bot', '⚠️ ADK API 서버에 연결되지 않았습니다.\n\n프로젝트 루트에서 아래를 실행한 뒤 새로고침하세요:\n```sh\nadk api_server --allow_origins="*"\n```');
+    }
+  })();
+
+  let busy = false;
+  async function ask(text) {
+    if (busy || !text.trim()) return;
+    busy = true; send.disabled = true; input.value = ''; input.focus();
+    addMsg('user', text);
+    const bubble = addMsg('bot', '');
+    setStatus('에이전트가 스키마를 살펴보는 중…');
+    try {
+      const res = await fetch(`${API}/run_sse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          appName: APP, userId: USER, sessionId: SESSION,
+          newMessage: { parts: [{ text }] }, streaming: true,
+        }),
+        signal: AbortSignal.timeout(180000),
+      });
+      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      /* ADK SSE: partial 프레임은 같은 이벤트(id)의 증분.
+         thought:true 부분은 모델의 중간 추론 — 흐리게, 최종 답변만 본문에. */
+      let cur = { id: null, thought: '', answer: '' };
+      const answers = [];
+      /* ADK는 스트리밍 완료 후 동일 내용의 완전한 최종 이벤트를 한 번 더 보낸다 — 연속 중복 제거 */
+      const pushAnswer = t => {
+        t = t.trim();
+        if (t && t !== answers[answers.length - 1]) answers.push(t);
+      };
+      const renderTurn = () => {
+        const main = answers.join('\n\n') + (answers.length && cur.answer ? '\n\n' : '') + cur.answer;
+        const think = cur.answer ? '' : (cur.thought ? `<span class="thinking">💭 ${cur.thought.slice(-160).trim()}…</span>` : '');
+        bubble.innerHTML = renderMarkdown(main) || think || '<span class="thinking">…스키마 확인 중…</span>';
+        log.scrollTop = log.scrollHeight;
+      };
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const f = JSON.parse(payload);
+            if (!f.content || !Array.isArray(f.content.parts)) continue;
+            const text = f.content.parts.map(p => typeof p.text === 'string' ? p.text : '').join('');
+            if (!text) continue;
+            const isThought = f.content.parts.some(p => p.thought);
+            if (f.id && f.id !== cur.id) {
+              pushAnswer(cur.answer);
+              cur = { id: f.id, thought: '', answer: '' };
+            }
+            if (isThought) cur.thought += text;
+            else cur.answer += text;
+            renderTurn();
+          } catch (_) { /* keep-alive 등 비JSON 프레임 무시 */ }
+        }
+      }
+      pushAnswer(cur.answer);
+      renderTurn();
+      if (!answers.length && !cur.thought) bubble.innerHTML = renderMarkdown('(응답 없음 — 서버 로그를 확인하세요)');
+    } catch (e) {
+      bubble.innerHTML = renderMarkdown('⚠️ 오류: ' + e.message);
+    } finally {
+      setStatus('');
+      busy = false; send.disabled = false;
+    }
+  }
+
+  form.addEventListener('submit', e => { e.preventDefault(); ask(input.value); });
+  document.getElementById('chips').addEventListener('click', e => {
+    if (e.target.classList.contains('chip')) ask(e.target.textContent);
+  });
+})();
+</script>
+</body>
+</html>
