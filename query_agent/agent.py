@@ -20,6 +20,8 @@ MODEL_NAME = f"openai/{os.environ.get('GLM_MODEL', 'glm-4.6')}"
 from google.adk.agents import Agent  # noqa: E402
 from google.adk.models.lite_llm import LiteLlm  # noqa: E402
 
+from . import judge  # noqa: E402,F401  (eval judge 모델 래퍼 등록 부수효과)
+
 MODEL = LiteLlm(model=MODEL_NAME)
 
 from .tools import (  # noqa: E402

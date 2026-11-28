@@ -1,0 +1,27 @@
+{
+  "criteria": {
+    "rubric_based_final_response_quality_v1": {
+      "threshold": 0.8,
+      "judge_model_options": {
+        "judge_model": "eval-judge/openai/glm-4.6",
+        "num_samples": 1,
+        "judge_model_config": {
+          "temperature": 0,
+          "max_output_tokens": 16384
+        }
+      }
+    },
+    "rubric_based_tool_use_quality_v1": {
+      "threshold": 0.8,
+      "judge_model_options": {
+        "judge_model": "eval-judge/openai/glm-4.6",
+        "num_samples": 1,
+        "judge_model_config": {
+          "temperature": 0,
+          "max_output_tokens": 16384
+        }
+      }
+    }
+  },
+  "parallelism": 4
+}

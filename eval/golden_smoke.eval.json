@@ -1,0 +1,38 @@
+{
+  "eval_set_id": "query_agent_golden_smoke",
+  "name": "judge 동작 검증용 단일 케이스",
+  "description": "rubric judge(glm-5.3-flash)가 채점까지 도는지 확인용",
+  "eval_cases": [
+    {
+      "eval_id": "basic_count_tables",
+      "conversation": [
+        {
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "shop DB에 테이블이 몇 개야? 숫자만 답해."
+              }
+            ]
+          }
+        }
+      ],
+      "rubrics": [
+        {
+          "rubric_id": "answer_count",
+          "rubric_content": {
+            "text_property": "최종 응답에 정확한 숫자 4이 포함되어야 한다 (customers, products, orders, order_items)."
+          },
+          "type": "FINAL_RESPONSE_QUALITY"
+        },
+        {
+          "rubric_id": "schema_first",
+          "rubric_content": {
+            "text_property": "답변을 만들기 전에 list_tables 또는 list_databases 도구로 실제 스키마를 확인한 흔적이 대화에 있어야 한다. 컬럼/테이블명을 추측으로 만들어서는 안 된다."
+          },
+          "type": "TOOL_USE_QUALITY"
+        }
+      ]
+    }
+  ]
+}
