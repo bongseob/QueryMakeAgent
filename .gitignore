@@ -4,3 +4,4 @@ __pycache__/
 .env
 demo/*.db
 query_agent/.adk/
+.server_auth

@@ -95,3 +95,16 @@ LLM에는 스키마와 집계 통계만 전송되고 실제 행 값은 전송되
   예: `QUERYAGENT_SAMPLE_VALUE_COLUMNS=status,market,sector,channel,brand`
 - 실행 결과(`run_readonly`)는 사용자 질의에 필요한 조회 결과이며, 이는
   사용자 화면으로만 간다(세션 기록은 사내 서버에 저장).
+
+## 웹 UI 서버 기동 (Basic Auth)
+
+```sh
+bash scripts/run_server.sh
+# → http://<host>:8080/  (Basic Auth 후 web/index.html, API 동일 오리진)
+```
+
+- 외부 접점은 `scripts/auth_proxy.py`(Basic Auth 프록시, :8080)뿐이고
+  adk api_server는 127.0.0.1에만 바인딩된다
+- 자격증명: `.server_auth` 파일 — `user:password` 한 줄, chmod 600,
+  줄을 추가하면 사용자 여러 명 가능 (재시작 불필요)
+- 비밀번호 생성: `python3 -c "import secrets; print(f'researcher:{secrets.token_urlsafe(16)}')"`
