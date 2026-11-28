@@ -34,7 +34,7 @@ def _profiles() -> dict[str, str]:
     here = Path(__file__).resolve().parent.parent
     demo = here / "demo"
     # 데모 SQLite 는 파일이 있으면 항상 등록 (별도 설정 불필요)
-    for slug in ("karaoke", "shop"):
+    for slug in ("karaoke", "shop", "finance"):
         if (demo / f"{slug}.db").exists():
             out.setdefault(slug, f"sqlite:///{demo / (slug + '.db')}")
     return out

@@ -71,3 +71,13 @@ bash eval/run_eval.sh eval/golden_smoke.eval.json   # judge 동작 확인용 1�
 - **DB 고정**: evalset은 데모 SQLite(demo/*.db) 기준이라 `run_eval.sh`가
   `DB_KARAOKE`를 빈 값으로 강제한다 — 실서비스 MySQL이 .env에 있어도 무관
 - 결과는 `query_agent/.adk/eval_history/` 에 기록된다(git 제외)
+
+### 금융 데모 DB (내부 리서치 도구 시나리오)
+
+```sh
+python demo/seed_finance.py    # demo/finance.db 생성 (종목15·시세1950·NAV390·보유39행)
+bash eval/run_eval.sh eval/golden_finance.eval.json   # 금융 골든 10케이스
+```
+
+- `finance` 프로필은 demo/finance.db가 있으면 자동 등록된다 (db.py)
+- 정답은 시드 고정(seed=2026)값이라 `eval/gen_finance_golden.py`로 evalset 재생성 시 항상 재현됨
