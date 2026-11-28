@@ -5,3 +5,4 @@ __pycache__/
 demo/*.db
 query_agent/.adk/
 .server_auth
+audit/

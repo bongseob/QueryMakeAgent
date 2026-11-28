@@ -108,3 +108,10 @@ bash scripts/run_server.sh
 - 자격증명: `.server_auth` 파일 — `user:password` 한 줄, chmod 600,
   줄을 추가하면 사용자 여러 명 가능 (재시작 불필요)
 - 비밀번호 생성: `python3 -c "import secrets; print(f'researcher:{secrets.token_urlsafe(16)}')"`
+
+## 감사 로그
+
+- `run_readonly`/`dry_run_sql` 실행마다 `audit/audit_log.jsonl`에 기록된다:
+  시각, user_id, invocation_id, 도구, DB, SQL, 결과 행 수, 소요시간, 오류
+- 조회: `python3 query_agent/audit.py --tail 20` (`--user`, `--database` 필터 지원)
+- 10MB 초과 시 `audit_log.jsonl.1` 로 롤링된다. 디렉터리는 git 제외

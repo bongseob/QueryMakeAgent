@@ -2,10 +2,20 @@
 from __future__ import annotations
 
 import os
+import time
 
 from sqlalchemy import inspect, text
 
+from .audit import audit_append
 from .db import _profiles, get_engine, guard_readonly, run_readonly_sql
+
+
+def _audit_user(tool_context) -> str | None:
+    """ToolContext.user_id — ADK가 자동 주입한다(미주입 시 None)."""
+    try:
+        return getattr(tool_context, "user_id", None)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _guard(fn):
@@ -152,7 +162,7 @@ def table_profile(database: str, table: str) -> dict:
 
 
 @_guard
-def dry_run_sql(database: str, sql: str) -> dict:
+def dry_run_sql(database: str, sql: str, tool_context=None) -> dict:
     """실행 계획(EXPLAIN)만 확인한다. 데이터를 읽지 않으므로 무거운 쿼리 검토에 안전하다."""
     sql = guard_readonly(sql)
     engine = get_engine(database)
@@ -163,12 +173,41 @@ def dry_run_sql(database: str, sql: str) -> dict:
         plan_sql = f"EXPLAIN FORMAT=JSON {sql}"
     else:  # postgresql 등
         plan_sql = f"EXPLAIN (FORMAT JSON) {sql}"
+    started = time.time()
     with engine.connect() as conn:
         plan = [dict(r._mapping) for r in conn.execute(text(plan_sql))]
+    audit_append(
+        tool="dry_run_sql", database=database, sql=sql,
+        elapsed_ms=round((time.time() - started) * 1000, 1),
+        user_id=_audit_user(tool_context),
+        invocation_id=getattr(tool_context, "invocation_id", None),
+        agent_name=getattr(tool_context, "agent_name", None),
+    )
     return {"database": database, "dialect": dialect, "plan": plan}
 
 
 @_guard
-def run_readonly(database: str, sql: str) -> dict:
+def run_readonly(database: str, sql: str, tool_context=None) -> dict:
     """검증된 SELECT/SHOW 쿼리를 실행한다. 결과는 최대 200행. 쓰기 문법은 자동 거부된다."""
-    return run_readonly_sql(database, sql)
+    started = time.time()
+    try:
+        result = run_readonly_sql(database, sql)
+    except Exception as e:  # noqa: BLE001 — 실패도 감사 기록 후 재raise
+        audit_append(
+            tool="run_readonly", database=database, sql=sql,
+            elapsed_ms=round((time.time() - started) * 1000, 1),
+            user_id=_audit_user(tool_context),
+            invocation_id=getattr(tool_context, "invocation_id", None),
+            agent_name=getattr(tool_context, "agent_name", None),
+            error=f"{type(e).__name__}: {str(e)[:200]}",
+        )
+        raise
+    audit_append(
+        tool="run_readonly", database=database, sql=sql,
+        rows=result.get("row_count"),
+        elapsed_ms=round((time.time() - started) * 1000, 1),
+        user_id=_audit_user(tool_context),
+        invocation_id=getattr(tool_context, "invocation_id", None),
+        agent_name=getattr(tool_context, "agent_name", None),
+    )
+    return result
