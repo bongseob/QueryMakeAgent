@@ -6,7 +6,7 @@ Google ADK(Agent Development Kit) + GLM(z.ai, LiteLLM 경유)로 만든 멀티 �
 
 ```
 루트 에이전트 (query_agent)
- ├ 도구: list_databases / list_tables / describe_table / sample_rows
+ ├ 도구: list_databases / list_tables / describe_table / table_profile
  ├ 도구: dry_run_sql   (EXPLAIN — 실행 계획만)
  ├ 도구: run_readonly  (SELECT/SHOW만 허용, 자동 타임아웃·행 제한)
  └ 서브 에이전트: validator (위험 문법 검토 · 결과 요약)
@@ -81,3 +81,17 @@ bash eval/run_eval.sh eval/golden_finance.eval.json   # 금융 골든 10케이�
 
 - `finance` 프로필은 demo/finance.db가 있으면 자동 등록된다 (db.py)
 - 정답은 시드 고정(seed=2026)값이라 `eval/gen_finance_golden.py`로 evalset 재생성 시 항상 재현됨
+
+## 데이터 외부 전송 제한
+
+LLM에는 스키마와 집계 통계만 전송되고 실제 행 값은 전송되지 않는다.
+
+- `sample_rows`(SELECT * 미리보기)는 제거되고 `table_profile`로 대체됐다:
+  컬럼별 non-null/null 비율·distinct 수, 숫자 컬럼 min/max/avg,
+  날짜 컬럼 min/max, 텍스트 컬럼 길이 min/max만 반환한다.
+- 카테고리 코드(status, market 등)의 실제 값은 WHERE 절 작성에 필요하므로
+  `.env`의 `QUERYAGENT_SAMPLE_VALUE_COLUMNS` 화이트리스트에 컬럼명을 나열한 경우에만
+  distinct ≤ 20인 컬럼에 한해 상위 값이 노출된다.
+  예: `QUERYAGENT_SAMPLE_VALUE_COLUMNS=status,market,sector,channel,brand`
+- 실행 결과(`run_readonly`)는 사용자 질의에 필요한 조회 결과이며, 이는
+  사용자 화면으로만 간다(세션 기록은 사내 서버에 저장).

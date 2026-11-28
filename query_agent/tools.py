@@ -1,6 +1,8 @@
 """ADK 도구 — 일반 Python 함수. ADK가 시그니처·docstring으로 자동 스키마화한다."""
 from __future__ import annotations
 
+import os
+
 from sqlalchemy import inspect, text
 
 from .db import _profiles, get_engine, guard_readonly, run_readonly_sql
@@ -85,11 +87,68 @@ def describe_table(database: str, table: str) -> dict:
 
 
 @_guard
-def sample_rows(database: str, table: str, rows: int = 5) -> dict:
-    """테이블의 실제 데이터를 최대 20행까지 미리 본다. 값 분포 파악용."""
-    rows = max(1, min(20, int(rows)))
+def table_profile(database: str, table: str) -> dict:
+    """테이블의 컬럼별 통계 프로파일을 반환한다. 실제 행 값은 외부로 보내지 않는다.
+
+    컬럼마다 non-null 수·null 비율·distinct 수를 계산하고,
+      - 숫자 컬럼: min / max / 평균 (집계값만)
+      - 날짜성 컬럼: min / max (데이터 커버리지 확인용)
+      - 텍스트 컬럼: 문자열 길이 min / max (값 자체는 제외)
+    를 제공한다. 값 분포가 필요한 경우 쿼리 실행으로 확인한다.
+    """
     engine = get_engine(database)
-    return run_readonly_sql(database, f"SELECT * FROM {_quote(engine, table)} LIMIT {rows}")
+    insp = inspect(engine)
+    if table not in insp.get_table_names():
+        return {"error": f"테이블 '{table}'이(가) 없습니다.", "available": insp.get_table_names()}
+    cols = insp.get_columns(table)
+    q = _quote(engine, table)
+    whitelist = {
+        c.strip() for c in os.environ.get("QUERYAGENT_SAMPLE_VALUE_COLUMNS", "").split(",")
+        if c.strip()
+    }
+
+    with engine.connect() as conn:
+        total = conn.execute(text(f"SELECT COUNT(*) FROM {q}")).scalar()
+        profile = {}
+        for c in cols:
+            name, ctype = c["name"], str(c["type"]).upper()
+            cq = _quote(engine, name)
+            stat = {
+                "type": ctype,
+                "non_null": conn.execute(
+                    text(f"SELECT COUNT({cq}) FROM {q}")).scalar(),
+                "distinct": conn.execute(
+                    text(f"SELECT COUNT(DISTINCT {cq}) FROM {q}")).scalar(),
+            }
+            stat["null_ratio"] = round(1 - stat["non_null"] / total, 4) if total else 0.0
+            is_numeric = any(t in ctype for t in ("INT", "REAL", "FLOA", "DOUB", "DEC", "NUM"))
+            is_date = "DATE" in ctype or "TIME" in ctype
+            if is_numeric:
+                stat["min"], stat["max"], stat["avg"] = conn.execute(
+                    text(f"SELECT MIN({cq}), MAX({cq}), AVG({cq}) FROM {q}")).fetchone()
+                if stat["avg"] is not None:
+                    stat["avg"] = round(float(stat["avg"]), 4)
+            elif is_date:
+                stat["min"], stat["max"] = conn.execute(
+                    text(f"SELECT MIN({cq}), MAX({cq}) FROM {q}")).fetchone()
+            else:
+                stat["min_len"], stat["max_len"] = conn.execute(
+                    text(f"SELECT MIN(LENGTH({cq})), MAX(LENGTH({cq})) FROM {q}")).fetchone()
+            # 화이트리스트에 있고 카디널리티가 낮은 컬럼만 상위 값 노출 (카테고리 코드)
+            if name.lower() in whitelist and stat["distinct"] and stat["distinct"] <= 20:
+                vals = conn.execute(
+                    text(f"SELECT {cq} v, COUNT(*) n FROM {q} WHERE {cq} IS NOT NULL"
+                         f" GROUP BY {cq} ORDER BY n DESC LIMIT 20")).fetchall()
+                stat["top_values"] = {str(r[0]): r[1] for r in vals}
+            profile[name] = stat
+    return {
+        "database": database,
+        "table": table,
+        "total_rows": total,
+        "note": "행 값 미노출 모드. WHERE 절에 쓸 카테고리 코드는 "
+                "QUERYAGENT_SAMPLE_VALUE_COLUMNS 화이트리스트로만 노출된다.",
+        "columns": profile,
+    }
 
 
 @_guard

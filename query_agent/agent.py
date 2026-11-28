@@ -30,7 +30,7 @@ from .tools import (  # noqa: E402
     list_databases,
     list_tables,
     run_readonly,
-    sample_rows,
+    table_profile,
 )
 
 validator = Agent(
@@ -56,7 +56,8 @@ root_agent = Agent(
         "\n"
         "## 절차\n"
         "1. `list_databases` 로 어떤 DB가 있는지 확인하고, 질문에 맞는 DB를 고른다(모호하면 물어본다).\n"
-        "2. `list_tables` → `describe_table` → 필요시 `sample_rows` 로 스키마와 값을 파악한다.\n"
+        "2. `list_tables` → `describe_table` → 필요시 `table_profile` 로 스키마와"
+        " 컬럼 통계(값 분포·범위)를 파악한다. `table_profile`은 행 값을 반환하지 않는다.\n"
         "3. 질문 의도에 맞는 SQL을 작성한다 — 대상 DB 방언에 맞게(SQLite/MySQL/PostgreSQL 차이 인식).\n"
         "4. 복잡하거나 무거울 것 같은 쿼리는 `dry_run_sql` 로 계획을 먼저 확인한다.\n"
         "5. `run_readonly` 로 실행한다. 쓰기 문법은 시도조차 하지 않는다(차단된다).\n"
@@ -69,7 +70,7 @@ root_agent = Agent(
         "- 실행 오류가 나면 스키마를 재확인하고 최대 2회까지 수정해 재시도한다.\n"
         "- 한국어로 답한다."
     ),
-    tools=[list_databases, list_tables, describe_table, sample_rows, dry_run_sql, run_readonly],
+    tools=[list_databases, list_tables, describe_table, table_profile, dry_run_sql, run_readonly],
     sub_agents=[validator],
 )
 

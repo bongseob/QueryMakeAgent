@@ -83,7 +83,7 @@
         {
           "rubric_id": "answer_ratio",
           "rubric_content": {
-            "text_property": "최종 응답이 약 31%(17,838/57,035)임을 명시해야 한다. 크게 다른 값이면 감점."
+            "text_property": "최종 응답이 KY 곡 중 영상 연결 비율 약 66.7%(40/60)를 제시해야 한다. ±1%p 허용, 크게 다른 값이면 감점."
           },
           "type": "FINAL_RESPONSE_QUALITY"
         },
@@ -114,7 +114,7 @@
         {
           "rubric_id": "answer_artist",
           "rubric_content": {
-            "text_property": "최종 응답의 총 곡수가 206곡(KY 67 + TJ 139)이어야 한다."
+            "text_property": "최종 응답의 임영웅 총 곡수가 120곡(60KY + 60TJ)이어야 한다."
           },
           "type": "FINAL_RESPONSE_QUALITY"
         },
