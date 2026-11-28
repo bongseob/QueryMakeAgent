@@ -31,11 +31,22 @@ _ID_LINE = re.compile(r"^ID:\s*(.*)$", re.MULTILINE)
 _PROP_LINE = re.compile(r"^Property:\s*(.*)$", re.MULTILINE)
 _RAT_LINE = re.compile(r"^Rationale:\s*(.*)$", re.MULTILINE)
 _VERDICT_LINE = re.compile(r"^Verdict:\s*(yes|no)", re.MULTILINE | re.IGNORECASE)
+# GLM이 출력 형식을 한국어로 바꾸는 경우: "판정: 예/아니오"
+_KR_VERDICT_LINE = re.compile(r"^판정:\s*(예|아니오|아니요)", re.MULTILINE)
+_KR_VERDICT_MAP = {"예": "yes", "아니오": "no", "아니요": "no"}
 
 
 def _last(regex: re.Pattern[str], text: str) -> str | None:
     matches = regex.findall(text)
     return matches[-1].strip() if matches else None
+
+
+def _last_verdict(text: str) -> str | None:
+    verdict = _last(_VERDICT_LINE, text)
+    if verdict:
+        return verdict.lower()
+    kr = _last(_KR_VERDICT_LINE, text)
+    return _KR_VERDICT_MAP.get(kr) if kr else None
 
 
 def _sanitize_text(text: str) -> str:
@@ -57,7 +68,7 @@ def _sanitize_text(text: str) -> str:
         body = parts[i + 1] if i + 1 < len(parts) else ""
         prop = _last(_PROP_LINE, body)
         rat = _last(_RAT_LINE, body)
-        verdict = _last(_VERDICT_LINE, body)
+        verdict = _last_verdict(body)
         if not rubric_id or not prop or not rat or not verdict:
             continue
         if rubric_id in seen_ids:

@@ -58,3 +58,16 @@ DB_SHOP=sqlite:///demo/shop.db
 | `sample_rows(db, table, n)` | 안전한 미리보기 (기본 5행) |
 | `dry_run_sql(db, sql)` | EXPLAIN 실행 계획만 확인 |
 | `run_readonly(db, sql)` | SELECT/SHOW만 실행, 200행 제한 |
+
+## 평가 (eval)
+
+```sh
+bash eval/run_eval.sh                          # golden_v1 전체 (14케이스)
+bash eval/run_eval.sh eval/golden_smoke.eval.json   # judge 동작 확인용 1케이스
+```
+
+- **judge**: `eval-judge/openai/glm-4.6` (query_agent/judge.py 래퍼가 GLM의
+  자유 서술+중복 Verdict 출력을 정식 채점 블록으로 재조립)
+- **DB 고정**: evalset은 데모 SQLite(demo/*.db) 기준이라 `run_eval.sh`가
+  `DB_KARAOKE`를 빈 값으로 강제한다 — 실서비스 MySQL이 .env에 있어도 무관
+- 결과는 `query_agent/.adk/eval_history/` 에 기록된다(git 제외)
